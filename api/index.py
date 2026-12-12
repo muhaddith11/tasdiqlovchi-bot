@@ -15,8 +15,8 @@ app = Flask(__name__)
 BOT_TOKEN   = os.environ.get('BOT_TOKEN', '')
 ADMIN_ID    = int(os.environ.get('ADMIN_ID', '807823872'))
 GROUP_ID    = int(os.environ.get('GROUP_ID', '-1002449545348'))
-# Faqat shu ID uchun: 50% xabarnomalari va "50% dan o'tganlar" tugmasi
-SPECIAL_ID  = int(os.environ.get('SPECIAL_ID', '807823872'))
+# Faqat shu ID uchun: 50% xabarnomalari, "50% dan o'tganlar" tugmasi, xonadon kuzatuvi
+SPECIAL_ID  = int(os.environ.get('SPECIAL_ID', '8042807902'))
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
 ONEDRIVE_URL = os.environ.get('ONEDRIVE_URL',
     'https://1drv.ms/x/c/0434e9c0edef097b/IQASHiM8IYUQSZNJNl0nojFBAcv7R4dXvdm4vdX1NQN-AJw?e=38Ffl7&download=1')
