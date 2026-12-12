@@ -107,6 +107,94 @@ def db_delete(key):
     conn.commit(); cur.close(); conn.close()
 
 
+# ─── Xonadon holati kuzatuvi (sotildi / qaytarildi / egasi o'zgardi) ───────────
+
+def ensure_apt_table():
+    conn = get_db(); cur = conn.cursor()
+    cur.execute('''CREATE TABLE IF NOT EXISTS apt_state (
+        key TEXT PRIMARY KEY,
+        holati TEXT, fio TEXT,
+        updated_at TIMESTAMP DEFAULT NOW()
+    )''')
+    conn.commit(); cur.close(); conn.close()
+
+def apt_load_all():
+    conn = get_db(); cur = conn.cursor()
+    cur.execute('SELECT key, holati, fio FROM apt_state')
+    rows = cur.fetchall(); cur.close(); conn.close()
+    return {k: {'holati': h or '', 'fio': f or ''} for k, h, f in rows}
+
+def apt_save_all(items):
+    """items: dict key -> {holati, fio}. Hammasini yangilaydi (upsert)."""
+    conn = get_db(); cur = conn.cursor()
+    for k, v in items.items():
+        cur.execute('''INSERT INTO apt_state (key, holati, fio, updated_at)
+            VALUES (%s,%s,%s,NOW())
+            ON CONFLICT (key) DO UPDATE SET holati=EXCLUDED.holati, fio=EXCLUDED.fio, updated_at=NOW()''',
+            (k, v['holati'], v['fio']))
+    conn.commit(); cur.close(); conn.close()
+
+
+def scan_apartments():
+    """Har bir xonadonning joriy holatini qaytaradi.
+       key = sheet|dom|etaj|kv ;  value = {holati, fio, sheet, dom, etaj, kv}"""
+    wb = excel_yukla()
+    sheets = ['Салом сити-1', 'Салом сити-2', 'МЖК-1', 'МЖК-2']
+    out = {}
+    for sn in sheets:
+        ws = wb[sn]
+        for row in ws.iter_rows(min_row=7, values_only=True):
+            if len(row) < 6:
+                continue
+            holati = row[1]; kv = row[2]; dom = row[3]; etaj = row[4]; fio = row[5]
+            # Xonadon sarlavha qatori: holati matn + kv raqam + dom bor
+            if isinstance(holati, str) and holati.strip() and isinstance(kv, int) and dom is not None:
+                key = f"{sn}|{dom}|{etaj}|{kv}"
+                out[key] = {
+                    'holati': holati.strip(),
+                    'fio': fio.strip() if isinstance(fio, str) and fio.strip() else '',
+                    'sheet': sn, 'dom': dom, 'etaj': etaj, 'kv': kv
+                }
+    return out
+
+
+def watch_apartments():
+    """Oldingi holat bilan solishtiradi, o'zgarishlarni SPECIAL_ID ga yuboradi."""
+    ensure_apt_table()
+    current = scan_apartments()
+    previous = apt_load_all()
+
+    # Birinchi marta — faqat bazani to'ldiramiz, spam yubormaymiz
+    if not previous:
+        apt_save_all(current)
+        send_message(SPECIAL_ID, f"✅ Xonadon kuzatuvi yoqildi. {len(current)} ta xonadon holati saqlandi.\nBundan buyon sotildi/qaytarildi/egasi o'zgarsa xabar beraman.")
+        return "init", len(current)
+
+    alerts = []
+    for key, cur in current.items():
+        prev = previous.get(key)
+        if prev is None:
+            continue  # yangi qo'shilgan qator — e'tibor bermaymiz
+        loc = f"🏢 {cur['sheet']}\n🏠 {cur['dom']}-дом, {cur['etaj']}-этаж, {cur['kv']}-кв"
+        # Egasi o'zgarishi
+        if prev['fio'] != cur['fio']:
+            if not prev['fio'] and cur['fio']:
+                alerts.append(f"🟢 <b>Xonadon SOTILDI</b>\n{loc}\n👤 Yangi egasi: {html_mod.escape(cur['fio'])}")
+            elif prev['fio'] and not cur['fio']:
+                alerts.append(f"🔴 <b>Xonadon QAYTARILDI</b>\n{loc}\n👤 Oldingi egasi: {html_mod.escape(prev['fio'])}")
+            else:
+                alerts.append(f"🔄 <b>Egasi O'ZGARDI</b>\n{loc}\n👤 {html_mod.escape(prev['fio'])} → {html_mod.escape(cur['fio'])}")
+        # Holati o'zgarishi (fio o'zgarmagan bo'lsa ham)
+        elif prev['holati'] != cur['holati']:
+            alerts.append(f"✏️ <b>Holati o'zgardi</b>\n{loc}\n📋 {html_mod.escape(prev['holati'])} → {html_mod.escape(cur['holati'])}")
+
+    for a in alerts:
+        send_message(SPECIAL_ID, a, parse_mode='HTML')
+
+    apt_save_all(current)
+    return "ok", len(alerts)
+
+
 # ─── Excel ────────────────────────────────────────────────────────────────────
 
 def excel_yukla():
@@ -448,6 +536,18 @@ def cron():
     except Exception as e:
         print(f"Cron error: {e}")
     return jsonify({"ok": True})
+
+
+@app.route('/api/watch', methods=['GET'])
+def watch():
+    """Xonadon holati o'zgarishlarini tekshiradi (sotildi/qaytarildi/egasi).
+       cron-job.org har 30 daqiqada chaqiradi. Faqat SPECIAL_ID ga xabar."""
+    try:
+        status, n = watch_apartments()
+        return jsonify({"ok": True, "status": status, "count": n})
+    except Exception as e:
+        print(f"Watch error: {e}")
+        return jsonify({"ok": False, "error": str(e)})
 
 
 @app.route('/api/check', methods=['GET'])
