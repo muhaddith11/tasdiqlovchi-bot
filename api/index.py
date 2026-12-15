@@ -15,8 +15,10 @@ app = Flask(__name__)
 BOT_TOKEN   = os.environ.get('BOT_TOKEN', '')
 ADMIN_ID    = int(os.environ.get('ADMIN_ID', '807823872'))
 GROUP_ID    = int(os.environ.get('GROUP_ID', '-1002449545348'))
-# Faqat shu ID uchun: 50% xabarnomalari, "50% dan o'tganlar" tugmasi, xonadon kuzatuvi
-SPECIAL_ID  = int(os.environ.get('SPECIAL_ID', '8042807902'))
+# 50% xabarnomalari va "50% dan o'tganlar" tugmasi — eski ID
+SPECIAL_ID  = int(os.environ.get('SPECIAL_ID', '807823872'))
+# Xonadon kuzatuvi (sotildi/qaytarildi/egasi) — alohida ID
+WATCH_ID    = int(os.environ.get('WATCH_ID', '8042807902'))
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
 ONEDRIVE_URL = os.environ.get('ONEDRIVE_URL',
     'https://1drv.ms/x/c/0434e9c0edef097b/IQASHiM8IYUQSZNJNl0nojFBAcv7R4dXvdm4vdX1NQN-AJw?e=38Ffl7&download=1')
@@ -159,7 +161,7 @@ def scan_apartments():
 
 
 def watch_apartments():
-    """Oldingi holat bilan solishtiradi, o'zgarishlarni SPECIAL_ID ga yuboradi."""
+    """Oldingi holat bilan solishtiradi, o'zgarishlarni WATCH_ID ga yuboradi."""
     ensure_apt_table()
     current = scan_apartments()
     previous = apt_load_all()
@@ -167,7 +169,7 @@ def watch_apartments():
     # Birinchi marta — faqat bazani to'ldiramiz, spam yubormaymiz
     if not previous:
         apt_save_all(current)
-        send_message(SPECIAL_ID, f"✅ Xonadon kuzatuvi yoqildi. {len(current)} ta xonadon holati saqlandi.\nBundan buyon sotildi/qaytarildi/egasi o'zgarsa xabar beraman.")
+        send_message(WATCH_ID, f"✅ Xonadon kuzatuvi yoqildi. {len(current)} ta xonadon holati saqlandi.\nBundan buyon sotildi/qaytarildi/egasi o'zgarsa xabar beraman.")
         return "init", len(current)
 
     alerts = []
@@ -189,7 +191,7 @@ def watch_apartments():
             alerts.append(f"✏️ <b>Holati o'zgardi</b>\n{loc}\n📋 {html_mod.escape(prev['holati'])} → {html_mod.escape(cur['holati'])}")
 
     for a in alerts:
-        send_message(SPECIAL_ID, a, parse_mode='HTML')
+        send_message(WATCH_ID, a, parse_mode='HTML')
 
     apt_save_all(current)
     return "ok", len(alerts)
@@ -541,7 +543,7 @@ def cron():
 @app.route('/api/watch', methods=['GET'])
 def watch():
     """Xonadon holati o'zgarishlarini tekshiradi (sotildi/qaytarildi/egasi).
-       cron-job.org har 30 daqiqada chaqiradi. Faqat SPECIAL_ID ga xabar."""
+       cron-job.org har 30 daqiqada chaqiradi. Faqat WATCH_ID ga xabar."""
     try:
         status, n = watch_apartments()
         return jsonify({"ok": True, "status": status, "count": n})
