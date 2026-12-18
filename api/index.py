@@ -199,9 +199,18 @@ def watch_apartments():
 
 # ─── Excel ────────────────────────────────────────────────────────────────────
 
+_excel_cache = {'ts': 0, 'bytes': None}
+
 def excel_yukla():
-    url = ONEDRIVE_URL + f"&nocache={int(time.time())}"
+    # Bir so'rov ichida (masalan cron: hisobot+tushum+50%) qayta-qayta yuklamaslik uchun
+    # yuklab olingan baytlarni 120 soniya keshlaymiz — faqat sekin OneDrive yuklashni tejaydi.
+    now = time.time()
+    if _excel_cache['bytes'] is not None and (now - _excel_cache['ts']) < 120:
+        return openpyxl.load_workbook(io.BytesIO(_excel_cache['bytes']), data_only=True, read_only=True)
+    url = ONEDRIVE_URL + f"&nocache={int(now)}"
     r = req_lib.get(url, timeout=30, headers={"Cache-Control": "no-cache"})
+    _excel_cache['bytes'] = r.content
+    _excel_cache['ts'] = now
     return openpyxl.load_workbook(io.BytesIO(r.content), data_only=True, read_only=True)
 
 def get_kunlik_tushum(target_date=None):
