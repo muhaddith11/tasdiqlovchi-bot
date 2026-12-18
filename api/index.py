@@ -534,18 +534,35 @@ def webhook():
 
 @app.route('/api/cron', methods=['GET'])
 def cron():
+    # Ma'lumotni bir marta tayyorlaymiz
     try:
         tulumlar = get_bugungi_tulumlar()
+    except Exception as e:
+        print(f"Cron tulumlar error: {e}")
+        tulumlar = [f"❌ Hisobot xatosi: {e}"]
+    try:
         tushum = get_kunlik_tushum()
-        for chat_id in [ADMIN_ID, GROUP_ID]:
+    except Exception as e:
+        print(f"Cron tushum error: {e}")
+        tushum = f"❌ Tushum xatosi: {e}"
+
+    # Har bir qabul qiluvchi ALOHIDA try ichida — biri yiqilsa ikkinchisi baribir oladi.
+    # Guruh BIRINCHI (eng muhim).
+    for chat_id in [GROUP_ID, ADMIN_ID]:
+        try:
             for m in tulumlar:
                 send_message(chat_id, m, parse_mode='HTML')
             send_message(chat_id, tushum)
-        # Faqat SPECIAL_ID ga: bugun 50% dan o'tganlar xabari
+        except Exception as e:
+            print(f"Cron send error to {chat_id}: {e}")
+
+    # Faqat SPECIAL_ID ga: bugun 50% dan o'tganlar xabari (alohida, cronni buzmasin)
+    try:
         for a in get_50_alerts():
             send_message(SPECIAL_ID, a, parse_mode='HTML')
     except Exception as e:
-        print(f"Cron error: {e}")
+        print(f"Cron 50% error: {e}")
+
     return jsonify({"ok": True})
 
 
